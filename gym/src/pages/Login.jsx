@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { api, saveSession } from '../api.js'
+import Icon from '../components/Icon.jsx'
 
 // Formas de entrar:
 //  - admin:  correo + contraseña      -> POST /auth/login
@@ -53,6 +54,7 @@ export default function Login({ onLogin }) {
   const [error, setError] = useState('')
   const [aviso, setAviso] = useState('')
   const [loading, setLoading] = useState(false)
+  const [verPassword, setVerPassword] = useState(false)
 
   const texts = MODES[mode]
   const usaCodigo = mode === 'socio' || mode === 'recuperar'
@@ -68,6 +70,7 @@ export default function Login({ onLogin }) {
     setMode(next)
     setForm({ ...form, password: '', codigo: '' })
     setCodigoEnviado(false)
+    setVerPassword(false)
     setError('')
     setAviso('')
   }
@@ -206,21 +209,33 @@ export default function Login({ onLogin }) {
             )}
 
             {pidePassword && (
-              <label className="form__field">
-                <span className="form__label">{mode === 'recuperar' ? 'Contraseña nueva' : 'Contraseña'}</span>
-                <input
-                  className="form__input"
-                  type="password"
-                  name="password"
-                  value={form.password}
-                  onChange={handleChange}
-                  placeholder={passwordNueva ? 'Mínimo 6 caracteres' : '••••••••'}
-                  autoComplete={passwordNueva ? 'new-password' : 'current-password'}
-                  required
-                  minLength={passwordNueva ? 6 : undefined}
-                  maxLength={passwordNueva ? 72 : undefined}
-                />
-              </label>
+              <div className="form__field">
+                <label className="form__label" htmlFor="password">{mode === 'recuperar' ? 'Contraseña nueva' : 'Contraseña'}</label>
+                <div className="auth__password">
+                  <input
+                    id="password"
+                    className="form__input"
+                    type={verPassword ? 'text' : 'password'}
+                    name="password"
+                    value={form.password}
+                    onChange={handleChange}
+                    placeholder={passwordNueva ? 'Mínimo 6 caracteres' : '••••••••'}
+                    autoComplete={passwordNueva ? 'new-password' : 'current-password'}
+                    required
+                    minLength={passwordNueva ? 6 : undefined}
+                    maxLength={passwordNueva ? 72 : undefined}
+                  />
+                  <button
+                    className="auth__eye"
+                    type="button"
+                    onClick={() => setVerPassword(!verPassword)}
+                    aria-label={verPassword ? 'Ocultar contraseña' : 'Ver contraseña'}
+                    title={verPassword ? 'Ocultar contraseña' : 'Ver contraseña'}
+                  >
+                    <Icon name={verPassword ? 'ocultar' : 'ver'} />
+                  </button>
+                </div>
+              </div>
             )}
 
             <button className="button button--primary auth__submit" type="submit" disabled={loading}>

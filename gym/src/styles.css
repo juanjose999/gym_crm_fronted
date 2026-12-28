@@ -614,6 +614,40 @@ button.header__avatar {
   box-shadow: 0 0 0 3px var(--color-primary-soft);
 }
 
+.auth__password {
+  position: relative;
+  display: flex;
+}
+
+.auth__password .form__input {
+  flex: 1;
+  min-width: 0;
+  padding-right: 44px;
+}
+
+/* Edge agrega su propio ojo: dejamos solo el nuestro */
+.auth__password .form__input::-ms-reveal {
+  display: none;
+}
+
+.auth__eye {
+  position: absolute;
+  inset: 0 0 0 auto;
+  display: grid;
+  place-items: center;
+  width: 42px;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--color-text-muted);
+  cursor: pointer;
+}
+
+.auth__eye:hover,
+.auth__eye:focus-visible {
+  color: var(--color-primary);
+}
+
 .auth__row {
   display: flex;
   gap: 12px;
@@ -708,17 +742,6 @@ button.header__avatar {
   margin: 0;
   font-size: 26px;
   letter-spacing: -0.02em;
-}
-
-.dashboard__subtitle {
-  margin: 6px 0 0;
-  font-size: 13px;
-  color: var(--color-text-muted);
-}
-
-.dashboard__subtitle strong {
-  font-weight: 600;
-  color: var(--color-text);
 }
 
 .dashboard__actions {

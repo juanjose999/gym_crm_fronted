@@ -57,7 +57,6 @@ export default function Dashboard({ onNavigate }) {
   }, [])
 
   const [ahora] = useState(() => new Date())
-  const hoy = ahora.toLocaleDateString('es-CL', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
 
   const header = (
     <div className="dashboard__header">
@@ -66,7 +65,6 @@ export default function Dashboard({ onNavigate }) {
           Workspace <span>›</span> <strong>Resumen</strong>
         </p>
         <h2 className="dashboard__title">{saludo(ahora)}, {capitalizar(session?.user.nombres)}</h2>
-        <p className="dashboard__subtitle">Aquí tienes el pulso de <strong>{session?.gimnasio?.nombre ?? 'tu gimnasio'}</strong> hoy, {hoy}.</p>
       </div>
       <div className="dashboard__actions">
         {ACCIONES.map((a) => (
