@@ -5,11 +5,11 @@ import Modal from '../components/Modal.jsx'
 // CRUD de planes: /planes
 const EMPTY_FORM = { nombre: '', descripcion: '', duracionDias: '', precio: '' }
 
-export default function Planes() {
+export default function Planes({ crear }) {
   const [planes, setPlanes] = useState([])
   const [form, setForm] = useState(EMPTY_FORM)
   const [editingId, setEditingId] = useState(null)
-  const [formOpen, setFormOpen] = useState(false)
+  const [formOpen, setFormOpen] = useState(Boolean(crear))
   const [error, setError] = useState('')
 
   async function load() {

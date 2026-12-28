@@ -2,22 +2,26 @@ import { useEffect, useState } from 'react'
 import { api, formatMoney, formatDateTime } from '../api.js'
 import EstadoBadge from '../components/EstadoBadge.jsx'
 
-// Vista del socio: /mi-cuenta/membresias y /mi-cuenta/compras (solo lectura)
+// Vista del cliente: /mi-cuenta/membresias, /mi-cuenta/deudas y /mi-cuenta/compras (solo lectura)
 export default function MiCuenta() {
   const [membresias, setMembresias] = useState([])
   const [compras, setCompras] = useState([])
+  const [deudas, setDeudas] = useState([])
   const [error, setError] = useState('')
 
   useEffect(() => {
     api('/mi-cuenta/membresias').then(setMembresias).catch((err) => setError(err.message))
+    api('/mi-cuenta/deudas').then(setDeudas).catch((err) => setError(err.message))
     api('/mi-cuenta/compras').then(setCompras).catch((err) => setError(err.message))
   }, [])
+
+  const pendientes = deudas.filter((d) => !d.pagada)
 
   return (
     <section className="page">
       {error && <p className="alert alert--error">{error}</p>}
 
-      <h2 className="page__title">Mis membresías</h2>
+      <h2 className="page__title">Mis inscripciones</h2>
       <table className="table">
         <thead>
           <tr>
@@ -42,7 +46,36 @@ export default function MiCuenta() {
           ))}
         </tbody>
       </table>
-      {membresias.length === 0 && <p className="page__empty">No tienes membresías.</p>}
+      {membresias.length === 0 && <p className="page__empty">No tienes inscripciones.</p>}
+
+      <h2 className="page__title">Mis deudas</h2>
+      <table className="table">
+        <thead>
+          <tr>
+            <th className="table__head">Fecha</th>
+            <th className="table__head">Productos</th>
+            <th className="table__head">Total</th>
+            <th className="table__head">Pagado</th>
+            <th className="table__head">Saldo</th>
+          </tr>
+        </thead>
+        <tbody>
+          {pendientes.map((d) => (
+            <tr key={d.id} className="table__row">
+              <td className="table__cell">{formatDateTime(d.fecha)}</td>
+              <td className="table__cell">
+                {d.detalles.map((it, i) => (
+                  <div key={i} className="table__item">{it.cantidad} x {it.productoNombre}</div>
+                ))}
+              </td>
+              <td className="table__cell">{formatMoney(d.total)}</td>
+              <td className="table__cell">{formatMoney(d.totalPagado)}</td>
+              <td className="table__cell">{formatMoney(d.saldoPendiente)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      {pendientes.length === 0 && <p className="page__empty">No tienes deudas pendientes.</p>}
 
       <h2 className="page__title">Mis compras</h2>
       <table className="table">

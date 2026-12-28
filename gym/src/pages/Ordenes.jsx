@@ -3,7 +3,7 @@ import { api, formatMoney, formatDateTime } from '../api.js'
 import Modal from '../components/Modal.jsx'
 import EstadoBadge from '../components/EstadoBadge.jsx'
 
-// Órdenes de compra: /ordenes (solo crear y listar)
+// Pedidos: /ordenes (solo crear y listar)
 const EMPTY_ITEM = { productoId: '', cantidad: 1, estado: '' }
 
 // Estado de pago de cada ítem
@@ -12,13 +12,13 @@ const ESTADOS_ITEM = [
   { value: 'DEUDA', label: 'Deuda' },
 ]
 
-export default function Ordenes() {
+export default function Ordenes({ crear }) {
   const [ordenes, setOrdenes] = useState([])
   const [socios, setSocios] = useState([])
   const [productos, setProductos] = useState([])
   const [socioId, setSocioId] = useState('')
   const [items, setItems] = useState([EMPTY_ITEM])
-  const [formOpen, setFormOpen] = useState(false)
+  const [formOpen, setFormOpen] = useState(Boolean(crear))
   const [error, setError] = useState('')
 
   async function load() {
@@ -36,7 +36,7 @@ export default function Ordenes() {
     api('/socios').then(setSocios).catch((err) => setError(err.message))
   }, [])
 
-  // ---------- Ítems de la orden ----------
+  // ---------- Ítems del pedido ----------
 
   function changeItem(index, field, value) {
     const copia = [...items]
@@ -83,17 +83,17 @@ export default function Ordenes() {
   return (
     <section className="page">
       <div className="page__header">
-        <h2 className="page__title">Órdenes</h2>
-        <button className="button button--primary" onClick={openForm}>+ Registrar orden</button>
+        <h2 className="page__title">Pedidos</h2>
+        <button className="button button--primary" onClick={openForm}>+ Registrar pedido</button>
       </div>
       {error && !formOpen && <p className="alert alert--error">{error}</p>}
 
       {formOpen && (
-        <Modal title="Nueva orden" onClose={closeForm} wide>
+        <Modal title="Nuevo pedido" onClose={closeForm} wide>
           <form className="form" onSubmit={handleSubmit}>
             {error && <p className="alert alert--error">{error}</p>}
             <label className="form__field">
-              <span className="form__label">Socio</span>
+              <span className="form__label">Cliente</span>
               <select className="form__input" value={socioId} onChange={(e) => setSocioId(e.target.value)} required>
                 <option value="">Selecciona...</option>
                 {socios.map((s) => (
@@ -134,7 +134,7 @@ export default function Ordenes() {
 
             <div className="form__actions">
               <button className="button button--ghost" type="button" onClick={addItem}>+ Agregar producto</button>
-              <button className="button button--primary" type="submit">Crear orden</button>
+              <button className="button button--primary" type="submit">Crear pedido</button>
               <button className="button button--ghost" type="button" onClick={closeForm}>Cancelar</button>
             </div>
           </form>
@@ -145,7 +145,7 @@ export default function Ordenes() {
         <thead>
           <tr>
             <th className="table__head">ID</th>
-            <th className="table__head">Socio</th>
+            <th className="table__head">Cliente</th>
             <th className="table__head">Fecha</th>
             <th className="table__head">Productos</th>
             <th className="table__head">Total</th>
@@ -170,7 +170,7 @@ export default function Ordenes() {
           ))}
         </tbody>
       </table>
-      {ordenes.length === 0 && <p className="page__empty">No hay órdenes registradas.</p>}
+      {ordenes.length === 0 && <p className="page__empty">No hay pedidos registrados.</p>}
     </section>
   )
 }

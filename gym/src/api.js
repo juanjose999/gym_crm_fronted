@@ -8,11 +8,21 @@ const BASE_URL = (import.meta.env.VITE_API_URL || '/api').replace(/\/+$/, '')
 // ---------- Sesión (se guarda en localStorage) ----------
 
 export function getSession() {
-  return JSON.parse(localStorage.getItem('session'))
+  const session = JSON.parse(localStorage.getItem('session'))
+  // Sin tokens o usuario está dañada: se trata como si no hubiera sesión
+  return session?.tokens && session?.user ? session : null
 }
 
 export function saveSession(session) {
   localStorage.setItem('session', JSON.stringify(session))
+}
+
+// Mezcla una respuesta de la API (tokens, user, gimnasio) con la sesión actual.
+// refresh y cambio de contraseña traen dashboardResponse en null: conservamos el que había.
+export function updateSession(data) {
+  const actual = getSession()
+  if (!actual) return // se cerró sesión mientras llegaba la respuesta: no hay que revivirla
+  saveSession({ ...actual, ...data, dashboardResponse: data.dashboardResponse ?? actual.dashboardResponse })
 }
 
 export function clearSession() {
@@ -40,9 +50,12 @@ export async function api(path, method = 'GET', body = null, retry = true) {
     const ok = await refreshTokens(session.tokens.refreshToken)
     if (ok) return api(path, method, body, false)
 
-    clearSession()
-    window.location.reload()
-    return
+    // Si ya se salió mientras tanto, no recargamos: el usuario está en el login
+    if (getSession()) {
+      clearSession()
+      window.location.reload()
+    }
+    throw new Error('Tu sesión terminó, ingresa nuevamente')
   }
 
   // DELETE responde 204 sin cuerpo
@@ -55,19 +68,45 @@ export async function api(path, method = 'GET', body = null, retry = true) {
   return json.data
 }
 
-async function refreshTokens(refreshToken) {
+// Devuelve los datos nuevos, o null si el refresh token ya no sirve
+async function pedirTokens(refreshToken) {
   const res = await fetch(BASE_URL + '/auth/refresh', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ refreshToken }),
   })
-  if (!res.ok) return false
-
-  // Conservamos lo que ya había en sesión (p. ej. dashboardResponse) y pisamos lo nuevo
-  const json = await res.json()
-  saveSession({ ...getSession(), ...json.data })
-  return true
+  return res.ok ? (await res.json()).data : null
 }
+
+async function refreshTokens(refreshToken) {
+  const data = await pedirTokens(refreshToken)
+  if (data) updateSession(data)
+  return Boolean(data)
+}
+
+// Sale de inmediato en este equipo y luego invalida los tokens en la API.
+// Sin conexión no se pueden invalidar, pero igual se sale.
+export async function logout() {
+  const session = getSession()
+  clearSession()
+  if (!session) return
+
+  const revocar = (token) =>
+    fetch(BASE_URL + '/auth/logout', { method: 'POST', headers: { Authorization: `Bearer ${token}` } })
+  try {
+    const res = await revocar(session.tokens.accessToken)
+    if (res.status === 401) { // access token caducado
+      const data = await pedirTokens(session.tokens.refreshToken)
+      if (data) await revocar(data.tokens.accessToken)
+    }
+  } catch {
+    // sin conexión
+  }
+}
+
+// ---------- Constantes ----------
+
+export const METODOS_PAGO = ['Efectivo', 'Nequi', 'Especie']
 
 // ---------- Utilidades de formato ----------
 

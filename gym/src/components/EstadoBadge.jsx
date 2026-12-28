@@ -1,4 +1,4 @@
-// Etiqueta de color según el estado de la membresía: DEUDA, PAGO_PARCIAL o PAGADO
+// Etiqueta de color según el estado de la inscripción: DEUDA, PAGO_PARCIAL o PAGADO
 const MODIFIERS = {
   DEUDA: 'badge--danger',
   PAGO_PARCIAL: 'badge--warning',

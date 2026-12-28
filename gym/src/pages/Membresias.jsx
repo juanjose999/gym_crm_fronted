@@ -1,23 +1,29 @@
 import { useEffect, useState } from 'react'
-import { api, formatMoney, formatDateTime } from '../api.js'
+import { api, METODOS_PAGO, formatMoney, formatDateTime } from '../api.js'
 import EstadoBadge from '../components/EstadoBadge.jsx'
 import Modal from '../components/Modal.jsx'
 
-// Membresías: /membresias  y sus pagos: /membresias/{id}/pagos
-const EMPTY_FORM = { socioId: '', planId: '', fechaInicio: '', fechaFin: '', monto: '', metodoPago: '' }
+// Inscripciones: /membresias  y sus pagos: /membresias/{id}/pagos
+const EMPTY_FORM = { socioId: '', planId: '', fechaInicio: '', fechaFin: '', estadoPago: '', monto: '', metodoPago: '' }
 const EMPTY_PAGO = { monto: '', metodoPago: '' }
-const METODOS_PAGO = ['Efectivo', 'Nequi', 'Especie']
 
-export default function Membresias() {
+// Cómo queda el pago al crear; la API calcula el estado según lo pagado
+const ESTADOS_PAGO = [
+  { value: 'PAGADA', label: 'Pagada' },
+  { value: 'DEUDA', label: 'En deuda' },
+  { value: 'ABONO', label: 'Abono' },
+]
+
+export default function Membresias({ crear }) {
   const [membresias, setMembresias] = useState([])
   const [socios, setSocios] = useState([])
   const [planes, setPlanes] = useState([])
-  const [form, setForm] = useState(EMPTY_FORM)
+  const [form, setForm] = useState({ ...EMPTY_FORM, socioId: crear?.socioId ?? '' }) // cliente ya elegido, si viene de Asistencias
   const [editingId, setEditingId] = useState(null)
-  const [formOpen, setFormOpen] = useState(false)
+  const [formOpen, setFormOpen] = useState(Boolean(crear))
   const [error, setError] = useState('')
 
-  // Detalle de una membresía (para ver y gestionar sus pagos)
+  // Detalle de una inscripción (para ver y gestionar sus pagos)
   const [detalle, setDetalle] = useState(null)
   const [pagoForm, setPagoForm] = useState(EMPTY_PAGO)
   const [editingPagoId, setEditingPagoId] = useState(null)
@@ -31,7 +37,7 @@ export default function Membresias() {
     }
   }
 
-  // Socios y planes se necesitan para los <select> del formulario
+  // Clientes y planes se necesitan para los <select> del formulario
   async function loadOptions() {
     try {
       setSocios(await api('/socios'))
@@ -46,11 +52,14 @@ export default function Membresias() {
     loadOptions()
   }, [])
 
-  // ---------- Crear / editar membresía ----------
+  // ---------- Crear / editar inscripción ----------
 
   function handleChange(e) {
     setForm({ ...form, [e.target.name]: e.target.value })
   }
+
+  const precio = planes.find((p) => p.id === Number(form.planId))?.precio ?? null
+  const montoInicial = { PAGADA: precio, ABONO: Number(form.monto) }[form.estadoPago] ?? 0
 
   async function handleSubmit(e) {
     e.preventDefault()
@@ -68,8 +77,8 @@ export default function Membresias() {
           planId: Number(form.planId),
           fechaInicio: form.fechaInicio,
           fechaFin: form.fechaFin || null,
-          monto: form.monto ? Number(form.monto) : null,
-          metodoPago: form.metodoPago || null,
+          monto: montoInicial || null,
+          metodoPago: montoInicial ? form.metodoPago : null,
         })
       }
       closeForm()
@@ -87,6 +96,7 @@ export default function Membresias() {
         planId: m.plan.id,
         fechaInicio: m.fechaInicio,
         fechaFin: m.fechaFin ?? '',
+        estadoPago: '',
         monto: '',
         metodoPago: '',
       })
@@ -112,7 +122,7 @@ export default function Membresias() {
   }
 
   async function remove(id) {
-    if (!confirm('¿Eliminar esta membresía?')) return
+    if (!confirm('¿Eliminar esta inscripción?')) return
     try {
       await api(`/membresias/${id}`, 'DELETE')
       if (detalle?.id === id) setDetalle(null)
@@ -148,7 +158,7 @@ export default function Membresias() {
     setError('')
     const body = { monto: Number(pagoForm.monto), metodoPago: pagoForm.metodoPago }
     try {
-      // Ambos endpoints devuelven la membresía actualizada
+      // Ambos endpoints devuelven la inscripción actualizada
       let actualizada
       if (editingPagoId) {
         actualizada = await api(`/membresias/${detalle.id}/pagos/${editingPagoId}`, 'PUT', body)
@@ -185,18 +195,20 @@ export default function Membresias() {
 
   return (
     <section className="page">
-      <div className="page__header">
-        <h2 className="page__title">Membresías</h2>
-        <button className="button button--primary" onClick={openCreate}>+ Registrar membresía</button>
+      <div className="page__header page__header--linea">
+        <h2 className="page__title">Inscripciones</h2>
+        <div className="page__actions">
+          <button className="button button--primary" onClick={openCreate}>+ Registrar inscripción</button>
+        </div>
       </div>
       {error && !formOpen && !detalle && <p className="alert alert--error">{error}</p>}
 
       {formOpen && (
-        <Modal title={editingId ? `Editar membresía #${editingId}` : 'Nueva membresía'} onClose={closeForm}>
+        <Modal title={editingId ? `Editar inscripción #${editingId}` : 'Nueva inscripción'} onClose={closeForm}>
           <form className="form" onSubmit={handleSubmit}>
             {error && <p className="alert alert--error">{error}</p>}
             <label className="form__field">
-              <span className="form__label">Socio</span>
+              <span className="form__label">Cliente</span>
               <select className="form__input" name="socioId" value={form.socioId} onChange={handleChange} required disabled={!!editingId}>
                 <option value="">Selecciona...</option>
                 {socios.map((s) => (
@@ -222,21 +234,35 @@ export default function Membresias() {
               <input className="form__input" type="date" name="fechaFin" value={form.fechaFin} onChange={handleChange} />
             </label>
 
-            {/* El pago inicial solo existe al crear */}
+            {/* El pago inicial solo existe al crear; después se gestiona en "Pagos" */}
             {!editingId && (
-              <>
-                <label className="form__field">
-                  <span className="form__label">Pago inicial (opcional)</span>
-                  <input className="form__input" type="number" min="0" step="any" name="monto" value={form.monto} onChange={handleChange} />
-                </label>
-                <label className="form__field">
-                  <span className="form__label">Método de pago</span>
-                  <select className="form__input" name="metodoPago" value={form.metodoPago} onChange={handleChange} required={Number(form.monto) > 0}>
-                    <option value="">Seleccionar...</option>
-                    {METODOS_PAGO.map((m) => <option key={m} value={m}>{m}</option>)}
-                  </select>
-                </label>
-              </>
+              <label className="form__field">
+                <span className="form__label">Estado de pago</span>
+                <select className="form__input" name="estadoPago" value={form.estadoPago} onChange={handleChange} required>
+                  <option value="">Selecciona...</option>
+                  {ESTADOS_PAGO.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+                </select>
+              </label>
+            )}
+            {!editingId && form.estadoPago === 'ABONO' && (
+              <label className="form__field">
+                <span className="form__label">Monto del abono</span>
+                <input className="form__input" type="number" min="0.01" max={precio === null ? undefined : precio - 0.01} step="any" name="monto" value={form.monto} onChange={handleChange} required />
+              </label>
+            )}
+            {!editingId && (form.estadoPago === 'PAGADA' || form.estadoPago === 'ABONO') && (
+              <label className="form__field">
+                <span className="form__label">Método de pago</span>
+                <select className="form__input" name="metodoPago" value={form.metodoPago} onChange={handleChange} required>
+                  <option value="">Seleccionar...</option>
+                  {METODOS_PAGO.map((m) => <option key={m} value={m}>{m}</option>)}
+                </select>
+              </label>
+            )}
+            {!editingId && form.estadoPago && precio !== null && (
+              <p className="card__text">
+                Paga ahora: {formatMoney(montoInicial)} · Queda debiendo: {formatMoney(Math.max(precio - montoInicial, 0))}
+              </p>
             )}
 
             <div className="form__actions">
@@ -251,7 +277,7 @@ export default function Membresias() {
         <thead>
           <tr>
             <th className="table__head">ID</th>
-            <th className="table__head">Socio</th>
+            <th className="table__head">Cliente</th>
             <th className="table__head">Plan</th>
             <th className="table__head">Inicio</th>
             <th className="table__head">Fin</th>
@@ -281,10 +307,10 @@ export default function Membresias() {
           ))}
         </tbody>
       </table>
-      {membresias.length === 0 && <p className="page__empty">No hay membresías registradas.</p>}
+      {membresias.length === 0 && <p className="page__empty">No hay inscripciones registradas.</p>}
 
       {detalle && (
-        <Modal title={`Pagos de la membresía #${detalle.id} — ${detalle.usuario.nombre} (${detalle.plan.nombre})`} onClose={closeDetalle} wide>
+        <Modal title={`Pagos de la inscripción #${detalle.id} — ${detalle.usuario.nombre} (${detalle.plan.nombre})`} onClose={closeDetalle} wide>
           {error && !pagoFormOpen && <p className="alert alert--error">{error}</p>}
 
           <div className="card__header">

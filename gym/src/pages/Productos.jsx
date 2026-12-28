@@ -5,11 +5,11 @@ import Modal from '../components/Modal.jsx'
 // CRUD de productos: /productos
 const EMPTY_FORM = { nombre: '', descripcion: '', precio: '', stock: '' }
 
-export default function Productos() {
+export default function Productos({ crear, onNavigate }) {
   const [productos, setProductos] = useState([])
   const [form, setForm] = useState(EMPTY_FORM)
   const [editingId, setEditingId] = useState(null)
-  const [formOpen, setFormOpen] = useState(false)
+  const [formOpen, setFormOpen] = useState(Boolean(crear))
   const [error, setError] = useState('')
 
   async function load() {
@@ -91,9 +91,12 @@ export default function Productos() {
 
   return (
     <section className="page">
-      <div className="page__header">
+      <div className="page__header page__header--linea">
         <h2 className="page__title">Productos</h2>
-        <button className="button button--primary" onClick={openCreate}>+ Registrar producto</button>
+        <div className="page__actions">
+          <button className="button" onClick={() => onNavigate('pedidos', true)}>Crear pedido</button>
+          <button className="button button--primary" onClick={openCreate}>+ Registrar producto</button>
+        </div>
       </div>
       {error && !formOpen && <p className="alert alert--error">{error}</p>}
 

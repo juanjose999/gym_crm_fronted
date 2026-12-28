@@ -2,14 +2,14 @@ import { useEffect, useState } from 'react'
 import { api } from '../api.js'
 import Modal from '../components/Modal.jsx'
 
-// CRUD de socios: /socios
+// CRUD de clientes: /socios
 const EMPTY_FORM = { nombres: '', apellidos: '', telefono: '', email: '' }
 
-export default function Socios() {
+export default function Socios({ crear }) {
   const [socios, setSocios] = useState([])
   const [form, setForm] = useState(EMPTY_FORM)
   const [editingId, setEditingId] = useState(null) // null = creando
-  const [formOpen, setFormOpen] = useState(false)
+  const [formOpen, setFormOpen] = useState(Boolean(crear))
   const [error, setError] = useState('')
 
   async function load() {
@@ -76,7 +76,7 @@ export default function Socios() {
   }
 
   async function remove(id) {
-    if (!confirm('¿Eliminar este socio?')) return
+    if (!confirm('¿Eliminar este cliente?')) return
     try {
       await api(`/socios/${id}`, 'DELETE')
       load()
@@ -88,13 +88,13 @@ export default function Socios() {
   return (
     <section className="page">
       <div className="page__header">
-        <h2 className="page__title">Socios</h2>
-        <button className="button button--primary" onClick={openCreate}>+ Registrar socio</button>
+        <h2 className="page__title">Clientes</h2>
+        <button className="button button--primary" onClick={openCreate}>+ Registrar cliente</button>
       </div>
       {error && !formOpen && <p className="alert alert--error">{error}</p>}
 
       {formOpen && (
-        <Modal title={editingId ? `Editar socio #${editingId}` : 'Nuevo socio'} onClose={closeForm}>
+        <Modal title={editingId ? `Editar cliente #${editingId}` : 'Nuevo cliente'} onClose={closeForm}>
           <form className="form" onSubmit={handleSubmit}>
             {error && <p className="alert alert--error">{error}</p>}
             <label className="form__field">
@@ -146,7 +146,7 @@ export default function Socios() {
           ))}
         </tbody>
       </table>
-      {socios.length === 0 && <p className="page__empty">No hay socios registrados.</p>}
+      {socios.length === 0 && <p className="page__empty">No hay clientes registrados.</p>}
     </section>
   )
 }

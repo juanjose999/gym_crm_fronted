@@ -1,14 +1,16 @@
 import { useState } from 'react'
 import { api, saveSession } from '../api.js'
-import Icon from '../components/Icon.jsx'
 
-// Tres formas de entrar:
+// Formas de entrar:
 //  - admin:  correo + contraseña      -> POST /auth/login
-//  - socio:  solo correo              -> POST /auth/socio/acceso
+//  - socio:  correo + código recibido -> POST /auth/socio/codigo y /auth/socio/acceso
 //  - signup: nuevo gimnasio + admin   -> POST /auth/signup
+// Y para recuperar la contraseña del admin:
+//  - recuperar: correo, luego código  -> POST /auth/password/recuperar y /restablecer
 const EMPTY_FORM = {
   email: '',
   password: '',
+  codigo: '',
   nombreGimnasio: '',
   nombres: '',
   apellidos: '',
@@ -25,10 +27,10 @@ const MODES = {
     submit: 'Iniciar sesión',
   },
   socio: {
-    tab: 'Socio',
-    title: 'Acceso de socios',
-    subtitle: 'Consulta tus membresías y compras con tu correo.',
-    submit: 'Entrar',
+    tab: 'Cliente',
+    title: 'Acceso de clientes',
+    subtitle: 'Te enviaremos un código a tu correo para entrar.',
+    submit: 'Enviar código',
   },
   signup: {
     tab: 'Registrar gimnasio',
@@ -36,15 +38,27 @@ const MODES = {
     subtitle: 'Registra tu gimnasio y empieza en minutos.',
     submit: 'Crear cuenta',
   },
+  // Sin pestaña: se abre desde "¿Olvidaste tu contraseña?"
+  recuperar: {
+    title: 'Recupera tu contraseña',
+    subtitle: 'Te enviaremos un código al correo de tu cuenta de administrador.',
+    submit: 'Enviar código',
+  },
 }
 
 export default function Login({ onLogin }) {
   const [mode, setMode] = useState('admin')
   const [form, setForm] = useState(EMPTY_FORM)
+  const [codigoEnviado, setCodigoEnviado] = useState(false) // segundo paso de cliente y recuperar
   const [error, setError] = useState('')
+  const [aviso, setAviso] = useState('')
   const [loading, setLoading] = useState(false)
 
   const texts = MODES[mode]
+  const usaCodigo = mode === 'socio' || mode === 'recuperar'
+  const pidePassword = mode === 'admin' || mode === 'signup' || (mode === 'recuperar' && codigoEnviado)
+  const passwordNueva = mode !== 'admin'
+  const submitLabel = usaCodigo && codigoEnviado ? (mode === 'socio' ? 'Entrar' : 'Cambiar contraseña') : texts.submit
 
   function handleChange(e) {
     setForm({ ...form, [e.target.name]: e.target.value })
@@ -52,19 +66,55 @@ export default function Login({ onLogin }) {
 
   function changeMode(next) {
     setMode(next)
+    setForm({ ...form, password: '', codigo: '' })
+    setCodigoEnviado(false)
     setError('')
+    setAviso('')
+  }
+
+  async function enviarCodigo() {
+    await api(mode === 'socio' ? '/auth/socio/codigo' : '/auth/password/recuperar', 'POST', { email: form.email })
+    setForm({ ...form, codigo: '' })
+    setCodigoEnviado(true)
+    // La API responde igual exista o no el correo
+    setAviso('Si el correo está registrado, recibirás un código de 6 dígitos. Vence en 10 minutos.')
+  }
+
+  async function reenviarCodigo() {
+    setError('')
+    setAviso('')
+    setLoading(true)
+    try {
+      await enviarCodigo()
+    } catch (err) {
+      setError(err.message)
+    } finally {
+      setLoading(false)
+    }
   }
 
   async function handleSubmit(e) {
     e.preventDefault()
     setError('')
+    setAviso('')
     setLoading(true)
     try {
+      if (usaCodigo && !codigoEnviado) {
+        await enviarCodigo()
+        return
+      }
+      if (mode === 'recuperar') {
+        await api('/auth/password/restablecer', 'POST', { email: form.email, codigo: form.codigo, passwordNueva: form.password })
+        changeMode('admin')
+        setAviso('Contraseña actualizada. Ya puedes iniciar sesión.')
+        return
+      }
+
       let data
       if (mode === 'admin') {
         data = await api('/auth/login', 'POST', { email: form.email, password: form.password })
       } else if (mode === 'socio') {
-        data = await api('/auth/socio/acceso', 'POST', { email: form.email })
+        data = await api('/auth/socio/acceso', 'POST', { email: form.email, codigo: form.codigo })
       } else {
         data = await api('/auth/signup', 'POST', { ...form, telefono: form.telefono || null })
       }
@@ -81,8 +131,7 @@ export default function Login({ onLogin }) {
     <div className="auth">
       <div className="auth__panel">
         <div className="auth__brand">
-          <span className="header__logo"><Icon name="logo" size={20} /></span>
-          Gym<span className="header__accent">CRM</span>
+          <img className="header__logo" src="/gymcrm.png" alt="GymCRM" />
         </div>
 
         <div className="card auth__card">
@@ -90,7 +139,7 @@ export default function Login({ onLogin }) {
           <p className="auth__subtitle">{texts.subtitle}</p>
 
           <div className="tabs" role="tablist">
-            {Object.entries(MODES).map(([key, m]) => (
+            {Object.entries(MODES).filter(([, m]) => m.tab).map(([key, m]) => (
               <button
                 key={key}
                 type="button"
@@ -104,7 +153,8 @@ export default function Login({ onLogin }) {
             ))}
           </div>
 
-          {error && <p className="alert alert--error">{error}</p>}
+          {error && <p className="alert alert--error" role="alert">{error}</p>}
+          {aviso && <p className="alert alert--info" role="status">{aviso}</p>}
 
           <form className="form" onSubmit={handleSubmit}>
             {mode === 'signup' && (
@@ -132,29 +182,67 @@ export default function Login({ onLogin }) {
 
             <label className="form__field">
               <span className="form__label">Correo</span>
-              <input className="form__input" type="email" name="email" value={form.email} onChange={handleChange} placeholder="tu@correo.com" autoComplete="email" required />
+              <input className="form__input" type="email" name="email" value={form.email} onChange={handleChange} placeholder="tu@correo.com" autoComplete="email" required readOnly={usaCodigo && codigoEnviado} />
             </label>
 
-            {mode !== 'socio' && (
+            {usaCodigo && codigoEnviado && (
               <label className="form__field">
-                <span className="form__label">Contraseña</span>
+                <span className="form__label">Código</span>
+                <input
+                  className="form__input auth__code"
+                  name="codigo"
+                  value={form.codigo}
+                  onChange={handleChange}
+                  placeholder="000000"
+                  inputMode="numeric"
+                  autoComplete="one-time-code"
+                  pattern="[0-9]{6}"
+                  maxLength={6}
+                  title="6 dígitos"
+                  autoFocus
+                  required
+                />
+              </label>
+            )}
+
+            {pidePassword && (
+              <label className="form__field">
+                <span className="form__label">{mode === 'recuperar' ? 'Contraseña nueva' : 'Contraseña'}</span>
                 <input
                   className="form__input"
                   type="password"
                   name="password"
                   value={form.password}
                   onChange={handleChange}
-                  placeholder={mode === 'signup' ? 'Mínimo 6 caracteres' : '••••••••'}
-                  autoComplete={mode === 'signup' ? 'new-password' : 'current-password'}
+                  placeholder={passwordNueva ? 'Mínimo 6 caracteres' : '••••••••'}
+                  autoComplete={passwordNueva ? 'new-password' : 'current-password'}
                   required
-                  minLength={mode === 'signup' ? 6 : undefined}
+                  minLength={passwordNueva ? 6 : undefined}
+                  maxLength={passwordNueva ? 72 : undefined}
                 />
               </label>
             )}
 
             <button className="button button--primary auth__submit" type="submit" disabled={loading}>
-              {loading ? 'Procesando...' : texts.submit}
+              {loading ? 'Procesando...' : submitLabel}
             </button>
+
+            {usaCodigo && codigoEnviado && (
+              <div className="auth__links">
+                <button className="auth__link" type="button" onClick={reenviarCodigo} disabled={loading}>Reenviar código</button>
+                <button className="auth__link" type="button" onClick={() => changeMode(mode)} disabled={loading}>Usar otro correo</button>
+              </div>
+            )}
+            {mode === 'admin' && (
+              <div className="auth__links">
+                <button className="auth__link" type="button" onClick={() => changeMode('recuperar')}>¿Olvidaste tu contraseña?</button>
+              </div>
+            )}
+            {mode === 'recuperar' && !codigoEnviado && (
+              <div className="auth__links">
+                <button className="auth__link" type="button" onClick={() => changeMode('admin')}>Volver a iniciar sesión</button>
+              </div>
+            )}
           </form>
         </div>
 

@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react'
 
 // Ventana superpuesta: oscurece lo de abajo y se cierra con la X, Escape o clic fuera.
-// Se pueden apilar (p. ej. el formulario de pago encima del detalle de la membresía).
+// Se pueden apilar (p. ej. el formulario de pago encima del detalle de la inscripción).
 let abiertos = 0
 
 export default function Modal({ title, onClose, children, wide = false }) {

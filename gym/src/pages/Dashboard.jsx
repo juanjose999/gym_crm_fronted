@@ -1,15 +1,24 @@
 import { useEffect, useState } from 'react'
-import { api, getSession, saveSession, formatMoney, formatDateTime } from '../api.js'
+import { api, getSession, updateSession, formatMoney } from '../api.js'
 import Icon from '../components/Icon.jsx'
-import EstadoBadge from '../components/EstadoBadge.jsx'
 
 // Resumen del gimnasio: GET /dashboard cada vez que se abre.
 // Mientras llega, se muestra el último guardado en sesión (login / signup).
 const METRICAS = [
   { key: 'ingresosDelMes', label: 'Ingresos del mes', icon: 'dinero' },
-  { key: 'sociosActivos', label: 'Socios activos', icon: 'socios' },
+  { key: 'sociosActivos', label: 'Clientes activos', icon: 'socios' },
   { key: 'ventasHoy', label: 'Ventas hoy', icon: 'ordenes' },
-  { key: 'membresiasVigentes', label: 'Membresías vigentes', icon: 'membresias' },
+  { key: 'membresiasVigentes', label: 'Inscripciones vigentes', icon: 'membresias' },
+]
+
+// Accesos directos: con crear, abren la sección con su formulario de alta
+const ACCIONES = [
+  { page: 'asistencias', label: 'Crear asistencia', icon: 'asistencias', crear: true },
+  { page: 'socios', label: 'Crear cliente', icon: 'socios', crear: true },
+  { page: 'planes', label: 'Crear plan', icon: 'planes', crear: true },
+  { page: 'membresias', label: 'Crear inscripción', icon: 'membresias', crear: true },
+  { page: 'productos', label: 'Productos', icon: 'productos' },
+  { page: 'pedidos', label: 'Nueva venta', icon: 'ordenes', crear: true },
 ]
 
 function saludo(ahora) {
@@ -42,13 +51,13 @@ export default function Dashboard({ onNavigate }) {
         const dashboard = res?.dashboardResponse ?? res
         setData(dashboard)
         setError('')
-        saveSession({ ...getSession(), dashboardResponse: dashboard })
+        updateSession({ dashboardResponse: dashboard })
       })
       .catch((err) => setError(err.message))
   }, [])
 
   const [ahora] = useState(() => new Date())
-  const hoy = ahora.toLocaleDateString('es-CL', { day: '2-digit', month: 'short', year: 'numeric' })
+  const hoy = ahora.toLocaleDateString('es-CL', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
 
   const header = (
     <div className="dashboard__header">
@@ -57,13 +66,14 @@ export default function Dashboard({ onNavigate }) {
           Workspace <span>›</span> <strong>Resumen</strong>
         </p>
         <h2 className="dashboard__title">{saludo(ahora)}, {capitalizar(session?.user.nombres)}</h2>
-        <p className="dashboard__subtitle">Aquí tienes el pulso de tu gimnasio hoy.</p>
+        <p className="dashboard__subtitle">Aquí tienes el pulso de <strong>{session?.gimnasio?.nombre ?? 'tu gimnasio'}</strong> hoy, {hoy}.</p>
       </div>
       <div className="dashboard__actions">
-        <span className="dashboard__date">Hoy, {hoy}</span>
-        <button className="button button--primary dashboard__cta" onClick={() => onNavigate('pedidos')}>
-          <Icon name="mas" size={16} /> Nueva venta
-        </button>
+        {ACCIONES.map((a) => (
+          <button key={a.page} className="button dashboard__cta" onClick={() => onNavigate(a.page, a.crear)}>
+            <Icon name={a.icon} size={16} /> {a.label}
+          </button>
+        ))}
       </div>
     </div>
   )
@@ -78,7 +88,7 @@ export default function Dashboard({ onNavigate }) {
     )
   }
 
-  const { metricasSuperiores, rendimientoIngresosYVentas, membresiasActivasDistribucion, tablaMembresias, ultimasOrdenes } = data
+  const { metricasSuperiores, rendimientoIngresosYVentas, membresiasActivasDistribucion } = data
 
   const dias = rendimientoIngresosYVentas?.graficoDias ?? []
   const maxIngreso = Math.max(...dias.map((d) => Number(d.ingresos) || 0), 0)
@@ -100,7 +110,7 @@ export default function Dashboard({ onNavigate }) {
             <div key={key} className="card metric">
               <div className="metric__top">
                 <span className="metric__label">{label}</span>
-                <span className="metric__icon"><Icon name={icon} size={16} /></span>
+                <span className="metric__icon"><Icon name={icon} size={20} /></span>
               </div>
               <p className="metric__value">{m.valor}</p>
               <div className="metric__footer">
@@ -149,7 +159,7 @@ export default function Dashboard({ onNavigate }) {
         <div className="card">
           <div className="dashboard__card-head">
             <div>
-              <h3 className="dashboard__card-title">Membresías activas</h3>
+              <h3 className="dashboard__card-title">Inscripciones activas</h3>
               <p className="dashboard__card-subtitle">Distribución actual por plan</p>
             </div>
             <span className="metric__icon"><Icon name="membresias" size={16} /></span>
@@ -160,7 +170,7 @@ export default function Dashboard({ onNavigate }) {
               <li key={p.nombre} className="distribution__item">
                 <div className="distribution__row">
                   <span className="distribution__name">{p.nombre}</span>
-                  <span className="distribution__count">{p.cantidadSocios} socios</span>
+                  <span className="distribution__count">{p.cantidadSocios} {p.cantidadSocios === 1 ? 'cliente' : 'clientes'}</span>
                 </div>
                 <div className="distribution__track">
                   <div className="distribution__bar" style={{ width: (totalSocios ? (p.cantidadSocios / totalSocios) * 100 : 0) + '%' }} />
@@ -171,81 +181,9 @@ export default function Dashboard({ onNavigate }) {
           {planes.length === 0 && <p className="page__empty">Sin planes activos.</p>}
 
           <button className="dashboard__link" onClick={() => onNavigate('membresias')}>
-            Gestionar membresías <Icon name="flecha" size={12} />
+            Gestionar inscripciones <Icon name="flecha" size={12} />
           </button>
         </div>
-      </div>
-
-      {/* ---------- tabla de membresías ---------- */}
-      <div className="card">
-        <div className="dashboard__card-head">
-          <div>
-            <h3 className="dashboard__card-title">Membresías</h3>
-            <p className="dashboard__card-subtitle">Planes activos y próximos vencimientos</p>
-          </div>
-          <button className="button button--small" onClick={() => onNavigate('membresias')}>Ver todas</button>
-        </div>
-
-        <table className="dashboard__table">
-          <thead>
-            <tr>
-              <th>Membresía</th>
-              <th>Socio</th>
-              <th>Precio</th>
-              <th>Estado</th>
-              <th className="dashboard__table-right">Acción</th>
-            </tr>
-          </thead>
-          <tbody>
-            {(tablaMembresias ?? []).map((m, i) => (
-              <tr key={i}>
-                <td><strong>{m.membresia}</strong></td>
-                <td>{m.socios}</td>
-                <td><strong>{m.precio}</strong></td>
-                <td><EstadoBadge estado={m.estado} /></td>
-                <td className="dashboard__table-right">
-                  <button className="dashboard__link" onClick={() => onNavigate('membresias')}>Administrar</button>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-        {!tablaMembresias?.length && <p className="page__empty">No hay membresías registradas.</p>}
-      </div>
-
-      {/* ---------- últimas órdenes ---------- */}
-      <div className="card">
-        <div className="dashboard__card-head">
-          <div>
-            <h3 className="dashboard__card-title">Últimas órdenes</h3>
-            <p className="dashboard__card-subtitle">Gestiona las ventas más recientes</p>
-          </div>
-          <button className="button button--small" onClick={() => onNavigate('pedidos')}>Ver todas</button>
-        </div>
-
-        <table className="dashboard__table">
-          <thead>
-            <tr>
-              <th>Orden</th>
-              <th>Socio</th>
-              <th>Producto</th>
-              <th>Monto</th>
-              <th className="dashboard__table-right">Fecha</th>
-            </tr>
-          </thead>
-          <tbody>
-            {(ultimasOrdenes ?? []).map((o, i) => (
-              <tr key={o.id ?? i}>
-                <td className="dashboard__accent">#{o.orden ?? o.id}</td>
-                <td>{o.socio ?? '-'}</td>
-                <td>{o.producto ?? '-'}</td>
-                <td><strong>{typeof o.monto === 'number' ? formatMoney(o.monto) : o.monto ?? o.total}</strong></td>
-                <td className="dashboard__table-right dashboard__muted">{o.fecha ? formatDateTime(o.fecha) : '-'}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-        {!ultimasOrdenes?.length && <p className="page__empty">Aún no hay órdenes.</p>}
       </div>
     </section>
   )
